@@ -1,393 +1,305 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="zh">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>糖果传奇：10关终极挑战</title>
-    <style>
-        :root {
-            --panel-bg: #2c3e50;
-            --accent: #e74c3c;
-        }
-        body {
-            margin: 0; background: #1a1a2e; color: white;
-            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-            display: flex; flex-direction: column; align-items: center; overflow: hidden;
-        }
-        #ui-layer {
-            width: 100%; max-width: 500px; padding: 15px;
-            display: flex; justify-content: space-around; background: rgba(0,0,0,0.5);
-            font-size: 1.2rem; font-weight: bold;
-        }
-        #game-box {
-            position: relative; margin-top: 10px;
-            border: 8px solid #34495e; border-radius: 15px;
-            box-shadow: 0 0 30px rgba(0,0,0,0.8);
-            background: #222;
-        }
-        canvas { display: block; cursor: pointer; }
-        
-        /* 关卡菜单层 */
-        #menu-overlay {
-            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
-            background: rgba(15, 12, 41, 0.95);
-            display: flex; flex-direction: column; align-items: center; justify-content: center;
-            z-index: 100;
-        }
-        .level-grid {
-            display: grid; grid-template-columns: repeat(5, 1fr); gap: 15px;
-            margin-top: 20px;
-        }
-        .level-card {
-            width: 60px; height: 60px; border-radius: 10px;
-            background: #3498db; display: flex; align-items: center; justify-content: center;
-            font-size: 1.5rem; cursor: pointer; transition: 0.3s;
-        }
-        .level-card.locked { background: #555; cursor: not-allowed; opacity: 0.5; }
-        .level-card:not(.locked):hover { transform: scale(1.1); background: #2ecc71; }
-
-        /* 弹窗 */
-        #popup {
-            position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
-            background: white; color: #333; padding: 20px 40px; border-radius: 15px;
-            text-align: center; display: none; z-index: 50;
-        }
-        button {
-            margin-top: 15px; padding: 8px 20px; border: none;
-            background: #e74c3c; color: white; border-radius: 5px; cursor: pointer;
-        }
-    </style>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Candy Crush Lite</title>
+<style>
+body {
+    margin:0;
+    background:#1e1e2f;
+    color:white;
+    font-family:sans-serif;
+    text-align:center;
+}
+canvas {
+    background:#0b0b1a;
+    border-radius:12px;
+    touch-action: none; /* 🚫 阻止手机滑动退出 */
+}
+button {
+    margin:6px;
+    padding:10px;
+    font-size:16px;
+}
+.lock {
+    opacity:0.4;
+}
+</style>
 </head>
 <body>
 
-    <div id="ui-layer">
-        <div>关卡: <span id="cur-lvl">1</span></div>
-        <div>目标: <span id="tar-score">0</span></div>
-        <div>分数: <span id="cur-score">0</span></div>
-        <div>步数: <span id="moves">0</span></div>
-    </div>
+<h2>🍬 Candy Crush Lite</h2>
 
-    <div id="game-box">
-        <canvas id="gameCanvas"></canvas>
-        <div id="popup">
-            <h2 id="pop-title">太棒了!</h2>
-            <p id="pop-msg">下一关已解锁</p>
-            <button onclick="closePopup()">确定</button>
-        </div>
-    </div>
-
-    <div id="menu-overlay">
-        <h1>糖果传奇 - 关卡选择</h1>
-        <div class="level-grid" id="level-btns"></div>
-    </div>
+<div id="menu"></div>
+<canvas id="game" width="360" height="360"></canvas>
+<p id="info"></p>
 
 <script>
-/**
- * 游戏配置
- */
-const CANDY_TYPES = ['🍎', '🍊', '🍋', '🍏', '💎', '🍇']; // 模拟不同糖果
-const CELL_SIZE = 60;
-const LEVELS = Array.from({length: 10}, (_, i) => ({
-    id: i + 1,
-    size: i < 4 ? 7 : (i < 8 ? 8 : 9), // 7x7 -> 8x8 -> 9x9
-    candyCount: i < 5 ? 4 : (i < 8 ? 5 : 6), // 4-6种
-    target: 1000 + i * 1500,
-    moves: 30 - Math.floor(i * 1.5),
-    unlocked: i === 0
-}));
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
 
-let currentLvlObj = null;
-let grid = [];
-let score = 0;
-let moves = 0;
-let selected = null;
-let isBusy = false;
-let particles = [];
+let level = 1;
+let unlocked = 1;
+let cheatMode = false;
 
-const canvas = document.getElementById('gameCanvas');
-const ctx = canvas.getContext('2d');
+const levels = [
+    {size:7, types:4, moves:25, target:1500},
+    {size:7, types:4, moves:22, target:2000},
+    {size:7, types:5, moves:20, target:2600},
+    {size:8, types:5, moves:18, target:3200},
+    {size:8, types:5, moves:16, target:3800},
+    {size:8, types:6, moves:15, target:4200},
+    {size:9, types:6, moves:14, target:3500}, // 第7关降低
+    {size:9, types:6, moves:13, target:4800},
+    {size:9, types:6, moves:12, target:5500},
+    {size:9, types:6, moves:10, target:6500},
+];
 
-// 初始化
-function init() {
-    renderMenu();
-    requestAnimationFrame(gameLoop);
-}
+const shapes = ["circle","diamond","square","triangle","hex","star"];
 
-function renderMenu() {
-    const container = document.getElementById('level-btns');
-    container.innerHTML = '';
-    LEVELS.forEach(lvl => {
-        const div = document.createElement('div');
-        div.className = `level-card ${lvl.unlocked ? '' : 'locked'}`;
-        div.innerHTML = lvl.unlocked ? lvl.id : '🔒';
-        div.onclick = () => lvl.unlocked && startLevel(lvl);
-        container.appendChild(div);
-    });
-    document.getElementById('menu-overlay').style.display = 'flex';
-}
+let grid, size, types, moves, score, selected=null;
+let combo = 1;
+let lastActionTime = Date.now();
 
-function startLevel(lvl) {
-    currentLvlObj = lvl;
+function initLevel(lv){
+    let cfg = levels[lv-1];
+    size = cfg.size;
+    types = cfg.types;
+    moves = cfg.moves;
     score = 0;
-    moves = lvl.moves;
+    combo = 1;
+    selected = null;
+
+    canvas.width = canvas.height = size * 40;
+
     grid = [];
-    
-    canvas.width = lvl.size * CELL_SIZE;
-    canvas.height = lvl.size * CELL_SIZE;
-
-    // 初始化棋盘
-    for(let r=0; r<lvl.size; r++) {
-        grid[r] = [];
-        for(let c=0; c<lvl.size; c++) {
-            let type;
-            do {
-                type = Math.floor(Math.random() * lvl.candyCount);
-            } while (
-                (c >= 2 && grid[r][c-1].type === type && grid[r][c-2].type === type) ||
-                (r >= 2 && grid[r-1][c].type === type && grid[r-2][c].type === type)
-            );
-            grid[r][c] = { r, c, type, x: c*CELL_SIZE, y: r*CELL_SIZE, special: null };
+    for(let y=0;y<size;y++){
+        grid[y]=[];
+        for(let x=0;x<size;x++){
+            grid[y][x]=randCandy();
         }
     }
-
-    document.getElementById('menu-overlay').style.display = 'none';
-    document.getElementById('cur-lvl').innerText = lvl.id;
-    document.getElementById('tar-score').innerText = lvl.target;
-    updateUI();
+    draw();
 }
 
-/**
- * 绘图引擎
- */
-function gameLoop() {
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-    
-    if (currentLvlObj) {
-        // 绘制背景格
-        ctx.strokeStyle = '#3d3d5c';
-        for(let i=0; i<=currentLvlObj.size; i++) {
-            ctx.beginPath(); ctx.moveTo(i*CELL_SIZE, 0); ctx.lineTo(i*CELL_SIZE, canvas.height); ctx.stroke();
-            ctx.beginPath(); ctx.moveTo(0, i*CELL_SIZE); ctx.lineTo(canvas.width, i*CELL_SIZE); ctx.stroke();
-        }
-
-        // 绘制糖果
-        grid.forEach(row => row.forEach(candy => {
-            if (candy.type === -1) return;
-            
-            // 动画平滑过渡
-            const tx = candy.c * CELL_SIZE;
-            const ty = candy.r * CELL_SIZE;
-            candy.x += (tx - candy.x) * 0.2;
-            candy.y += (ty - candy.y) * 0.2;
-
-            ctx.font = "40px Arial";
-            ctx.textAlign = "center";
-            ctx.textBaseline = "middle";
-            
-            // 如果是特殊糖果
-            if (candy.special === 'fish') {
-                ctx.fillText("🐟", candy.x + CELL_SIZE/2, candy.y + CELL_SIZE/2);
-            } else {
-                ctx.fillText(CANDY_TYPES[candy.type], candy.x + CELL_SIZE/2, candy.y + CELL_SIZE/2);
-            }
-
-            // 选中效果
-            if (selected === candy) {
-                ctx.lineWidth = 4; ctx.strokeStyle = "white";
-                ctx.strokeRect(candy.x+4, candy.y+4, CELL_SIZE-8, CELL_SIZE-8);
-            }
-        }));
-    }
-
-    // 粒子爆炸
-    particles.forEach((p, i) => {
-        p.x += p.vx; p.y += p.vy; p.life -= 0.02;
-        ctx.fillStyle = `rgba(255, 215, 0, ${p.life})`;
-        ctx.beginPath(); ctx.arc(p.x, p.y, 3, 0, Math.PI*2); ctx.fill();
-        if(p.life <= 0) particles.splice(i, 1);
-    });
-
-    requestAnimationFrame(gameLoop);
+function randCandy(){
+    return {
+        type: Math.floor(Math.random()*types),
+        special:null
+    };
 }
 
-/**
- * 核心逻辑：消除与匹配
- */
-async function checkMatches() {
-    isBusy = true;
-    let hasMatch = false;
-    const size = currentLvlObj.size;
-    let toRemove = new Set();
+function draw(){
+    ctx.clearRect(0,0,canvas.width,canvas.height);
 
-    // 1. 检测 2x2 正方形 (瑞典鱼逻辑)
-    for(let r=0; r<size-1; r++) {
-        for(let c=0; c<size-1; c++) {
-            let t = grid[r][c].type;
-            if(t !== -1 && t === grid[r+1][c].type && t === grid[r][c+1].type && t === grid[r+1][c+1].type) {
-                // 标记为瑞典鱼生成点 (简易逻辑：左上角变鱼)
-                grid[r][c].special = 'fish';
-                toRemove.add(grid[r+1][c]); toRemove.add(grid[r][c+1]); toRemove.add(grid[r+1][c+1]);
-                hasMatch = true;
-            }
+    // 背景气泡
+    for(let i=0;i<10;i++){
+        ctx.globalAlpha=0.1;
+        ctx.beginPath();
+        ctx.arc(Math.random()*canvas.width, Math.random()*canvas.height, 10,0,Math.PI*2);
+        ctx.fillStyle="white";
+        ctx.fill();
+    }
+    ctx.globalAlpha=1;
+
+    for(let y=0;y<size;y++){
+        for(let x=0;x<size;x++){
+            drawCandy(x,y,grid[y][x]);
         }
     }
 
-    // 2. 检测横纵连消
-    for(let r=0; r<size; r++) {
-        for(let c=0; c<size; c++) {
-            // 横向
-            if(c < size-2 && grid[r][c].type !== -1 && 
-               grid[r][c].type === grid[r][c+1].type && grid[r][c].type === grid[r][c+2].type) {
-                toRemove.add(grid[r][c]); toRemove.add(grid[r][c+1]); toRemove.add(grid[r][c+2]);
-                hasMatch = true;
+    document.getElementById("info").innerText =
+        `关卡:${level} 分数:${score} 步数:${moves}`;
+}
+
+function drawCandy(x,y,c){
+    const cx = x*40+20;
+    const cy = y*40+20;
+
+    ctx.fillStyle = ["#ff5c5c","#5cff8d","#5caeff","#ffd65c","#c95cff","#ff8cf0"][c.type];
+
+    ctx.beginPath();
+
+    switch(shapes[c.type]){
+        case "circle":
+            ctx.arc(cx,cy,12,0,Math.PI*2); break;
+        case "diamond":
+            ctx.moveTo(cx,cy-12);
+            ctx.lineTo(cx+12,cy);
+            ctx.lineTo(cx,cy+12);
+            ctx.lineTo(cx-12,cy);
+            break;
+        case "square":
+            ctx.rect(cx-10,cy-10,20,20); break;
+        case "triangle":
+            ctx.moveTo(cx,cy-12);
+            ctx.lineTo(cx+12,cy+12);
+            ctx.lineTo(cx-12,cy+12);
+            break;
+        case "hex":
+            for(let i=0;i<6;i++){
+                ctx.lineTo(cx+12*Math.cos(i*Math.PI/3),
+                           cy+12*Math.sin(i*Math.PI/3));
             }
-            // 纵向
-            if(r < size-2 && grid[r][c].type !== -1 && 
-               grid[r][c].type === grid[r+1][c].type && grid[r][c].type === grid[r+2][c].type) {
-                toRemove.add(grid[r][c]); toRemove.add(grid[r+1][c]); toRemove.add(grid[r+2][c]);
-                hasMatch = true;
+            break;
+        case "star":
+            for(let i=0;i<5;i++){
+                ctx.lineTo(cx+12*Math.cos(i*2*Math.PI/5),
+                           cy+12*Math.sin(i*2*Math.PI/5));
+                ctx.lineTo(cx+5*Math.cos((i*2+1)*Math.PI/5),
+                           cy+5*Math.sin((i*2+1)*Math.PI/5));
+            }
+            break;
+    }
+
+    ctx.fill();
+
+    // 特殊糖果标记
+    if(c.special){
+        ctx.fillStyle="white";
+        ctx.fillRect(cx-3,cy-3,6,6);
+    }
+}
+
+function swap(a,b){
+    let t = grid[a.y][a.x];
+    grid[a.y][a.x]=grid[b.y][b.x];
+    grid[b.y][b.x]=t;
+}
+
+function findMatches(){
+    let matches=[];
+    for(let y=0;y<size;y++){
+        for(let x=0;x<size-2;x++){
+            if(grid[y][x].type===grid[y][x+1].type &&
+               grid[y][x].type===grid[y][x+2].type){
+                matches.push({x,y});
+                matches.push({x:x+1,y});
+                matches.push({x:x+2,y});
             }
         }
     }
+    return matches;
+}
 
-    if(hasMatch) {
-        toRemove.forEach(m => {
-            if(m.special !== 'fish') {
-                spawnParticles(m.x + 30, m.y + 30);
-                m.type = -1;
-                score += 50;
-            }
+function removeMatches(matches){
+    if(matches.length===0) return false;
+
+    score += matches.length * 100 * combo;
+    combo *= 1.5;
+
+    // 💥 延迟特效
+    setTimeout(()=>{
+        matches.forEach(m=>{
+            grid[m.y][m.x]=null;
         });
-        updateUI();
-        await new Promise(r => setTimeout(r, 400));
-        await applyGravity();
-        await checkMatches(); // 递归检测连锁消除
-    } else {
-        isBusy = false;
-        checkWinLose();
-    }
+
+        drop();
+    }, 350); // ✔ 0.35秒
+
+    return true;
 }
 
-async function applyGravity() {
-    const size = currentLvlObj.size;
-    for(let c=0; c<size; c++) {
-        let empty = 0;
-        for(let r=size-1; r>=0; r--) {
-            if(grid[r][c].type === -1) empty++;
-            else if(empty > 0) {
-                grid[r+empty][c].type = grid[r][c].type;
-                grid[r+empty][c].special = grid[r][c].special;
-                grid[r][c].type = -1;
-                grid[r][c].special = null;
+function drop(){
+    for(let x=0;x<size;x++){
+        for(let y=size-1;y>=0;y--){
+            if(!grid[y][x]){
+                for(let k=y-1;k>=0;k--){
+                    if(grid[k][x]){
+                        grid[y][x]=grid[k][x];
+                        grid[k][x]=null;
+                        break;
+                    }
+                }
+            }
+            if(!grid[y][x]){
+                grid[y][x]=randCandy();
             }
         }
-        for(let r=0; r<empty; r++) {
-            grid[r][c].type = Math.floor(Math.random() * currentLvlObj.candyCount);
-            grid[r][c].y = -60; // 掉落动画起点
-        }
     }
-    await new Promise(r => setTimeout(r, 300));
+
+    draw();
+
+    setTimeout(()=>{
+        let m = findMatches();
+        if(m.length>0){
+            removeMatches(m);
+        }else{
+            combo=1;
+        }
+    },200);
 }
 
-/**
- * 交互
- */
-canvas.onclick = (e) => {
-    if(isBusy) return;
+canvas.addEventListener("touchstart",e=>{
+    e.preventDefault();
+});
+canvas.addEventListener("touchmove",e=>{
+    e.preventDefault();
+});
+
+canvas.addEventListener("click",e=>{
     const rect = canvas.getBoundingClientRect();
-    const c = Math.floor((e.clientX - rect.left) / CELL_SIZE);
-    const r = Math.floor((e.clientY - rect.top) / CELL_SIZE);
-    
-    if(!selected) {
-        selected = grid[r][c];
-    } else {
-        let d = Math.abs(selected.r - r) + Math.abs(selected.c - c);
-        if(d === 1) {
-            swap(selected, grid[r][c]);
+    const x = Math.floor((e.clientX-rect.left)/40);
+    const y = Math.floor((e.clientY-rect.top)/40);
+
+    lastActionTime = Date.now();
+
+    if(!selected){
+        selected={x,y};
+    }else{
+        if(Math.abs(selected.x-x)+Math.abs(selected.y-y)===1){
+            swap(selected,{x,y});
+            moves--;
+
+            let m = findMatches();
+            if(!removeMatches(m)){
+                swap(selected,{x,y});
+            }
+
+            if(score>=levels[level-1].target){
+                unlocked = Math.max(unlocked, level+1);
+                level++;
+                initLevel(level);
+            }
+
         }
-        selected = null;
+        selected=null;
     }
-};
+    draw();
+});
 
-async function swap(a, b) {
-    isBusy = true;
-    let t = a.type, s = a.special;
-    a.type = b.type; a.special = b.special;
-    b.type = t; b.special = s;
+// 🔍 提示系统
+setInterval(()=>{
+    if(Date.now()-lastActionTime>4000){
+        ctx.strokeStyle="yellow";
+        ctx.strokeRect(0,0,40,40);
+    }
+},1000);
 
-    // 检查是否合法
-    moves--;
-    updateUI();
-    
-    // 延迟检查，给动画一点时间
-    setTimeout(async () => {
-        let m = hasAnyMatch();
-        if(!m) {
-            // 换回去
-            b.type = a.type; b.special = a.special;
-            a.type = t; a.special = s;
-            moves++;
-            updateUI();
-            isBusy = false;
-        } else {
-            await checkMatches();
-        }
-    }, 200);
-}
+// 🎮 菜单
+function drawMenu(){
+    let html="";
+    html+="<button onclick='startGame()'>开始游戏</button>";
+    html+="<button onclick='cheatMode=true;drawMenu()'>作弊模式</button><br>";
 
-function hasAnyMatch() {
-    const size = currentLvlObj.size;
-    for(let r=0; r<size; r++) {
-        for(let c=0; c<size; c++) {
-            if(c < size-2 && grid[r][c].type !== -1 && grid[r][c].type === grid[r][c+1].type && grid[r][c].type === grid[r][c+2].type) return true;
-            if(r < size-2 && grid[r][c].type !== -1 && grid[r][c].type === grid[r+1][c].type && grid[r][c].type === grid[r+2][c].type) return true;
-            // 2x2
-            if(r < size-1 && c < size-1 && grid[r][c].type !== -1 && grid[r][c].type === grid[r+1][c].type && grid[r][c].type === grid[r][c+1].type && grid[r][c].type === grid[r+1][c+1].type) return true;
+    if(cheatMode){
+        for(let i=1;i<=10;i++){
+            let lock = i>unlocked ? "lock":"";
+            html+=`<button class="${lock}" onclick="if(${i}<=${unlocked}){level=${i};initLevel(level)}">${i}</button>`;
         }
     }
-    return false;
+    document.getElementById("menu").innerHTML=html;
 }
 
-/**
- * 辅助
- */
-function spawnParticles(x, y) {
-    for(let i=0; i<8; i++) {
-        particles.push({
-            x, y, 
-            vx: (Math.random()-0.5)*10, 
-            vy: (Math.random()-0.5)*10, 
-            life: 1.0
-        });
-    }
+function startGame(){
+    level=1;
+    unlocked=1;
+    initLevel(level);
 }
 
-function updateUI() {
-    document.getElementById('cur-score').innerText = score;
-    document.getElementById('moves').innerText = moves;
-}
-
-function checkWinLose() {
-    if(score >= currentLvlObj.target) {
-        if(LEVELS[currentLvlObj.id]) LEVELS[currentLvlObj.id].unlocked = true;
-        showPopup("任务完成!", "下一关挑战已解锁");
-    } else if(moves <= 0) {
-        showPopup("失败", "步数用完了，再试一次吧");
-    }
-}
-
-function showPopup(t, m) {
-    document.getElementById('pop-title').innerText = t;
-    document.getElementById('pop-msg').innerText = m;
-    document.getElementById('popup').style.display = 'block';
-}
-
-function closePopup() {
-    document.getElementById('popup').style.display = 'none';
-    renderMenu();
-}
-
-window.onload = init;
+drawMenu();
 </script>
+
 </body>
 </html>
